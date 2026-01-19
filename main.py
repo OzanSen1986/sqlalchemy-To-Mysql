@@ -1,54 +1,28 @@
 import os
 from contextlib import contextmanager
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, Session, sessionmaker
-from sqlalchemy import create_engine, String, Integer, ForeignKey, insert, select
-from sqlalchemy import cast, func, and_, or_, desc
+from sqlalchemy import insert, Select, cast, func, and_, or_, desc
 from dotenv import load_dotenv
 from typing import Optional
+from models import Base, User, Address
+from database import engine, get_db
 
 load_dotenv()
                        
-class Base(DeclarativeBase):
-    pass
-
-class User(Base):
-    __tablename__ = 'user_account'
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(60), nullable=False)
-    fullname: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
-
-    addresses: Mapped[list["Address"]] = relationship(back_populates='user', cascade="all, delete-orphan")
-
-    def __repr__(self) -> str:
-        return f"User(id={self.id!r}, name={self.name!r}, fullname={self.fullname!r})"
-
-
-class Address(Base):
-    __tablename__ = 'address'
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    email_address: Mapped[str] = mapped_column(String(40))
-    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id"))
-
-    user: Mapped[User]= relationship(back_populates= 'addresses')
-
-    def __repr__(self) -> str:
-        return f"Address(id={self.id!r}, email_address={self.email_address!r})"
-
-
-engine = create_engine(os.getenv("full_conn_string"),echo=False)
-SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
-session = SessionLocal()
-
 Base.metadata.create_all(engine)
 
 #Utility functions
-def get_user_by_name(name: str) -> User:
-    return session.query(User).filter_by(name = name).first()
+def get_user_by_name(name:str) -> User:
+    with get_db() as session:
+        query = session.execute(Select(User).where(User.name == name))
+        result = query.scalars().first()
+        return result
 
-def get_user_id(name: str) ->int:
-    return session.query(User.id).filter_by(name = name).first()
+
+def get_user_id(name: str) -> int:
+    with get_db() as session:
+        query = session.execute(Select(User.id).where(User.name == name))
+        result = query.scalars().first()
+        return result
 
 def confirm_action(prompt: str) -> bool:
     return input(f"{prompt} (yes/no):").strip().lower() == "yes"
@@ -61,9 +35,10 @@ def add_user() -> User:
         print(f'User already exists: {name}')
         return
     try:
-        session.add(User(name=name, fullname=fullname))
-        session.commit()
-        print(f'User: {name} added!')
+        with get_db() as session:
+            session.add(User(name=name, fullname=fullname))
+            session.commit()
+            print(f'User: {name} added!')
     except Exception:
         session.rollback()
         print('ERROR occured')
@@ -79,17 +54,20 @@ def add_adress() -> Address:
     email= input('Enter email adress: ')
     UserID= user.id
 
-    session.add(Address(email_address=email, user_id=UserID))
+    with get_db() as session:
+        session.add(Address(email_address=email, user_id=UserID))
     session.commit()
     print(f'Added to the database: {email}:{UserID}')
 
 def query_users() -> list[User]:
-    for user in session.query(User).all():
-        print(f"ID:{user.id}, Name:{user.name}, FullName:{user.fullname}")
+    with get_db() as session:
+        for user in session.execute(Select(User)).scalars().all():
+            print(f"ID:{user.id}, Name:{user.name}, FullName:{user.fullname}")
 
 def query_addresses() -> list[Address]:
     name = input('Enter the name to search: ')
-    user = session.query(User).filter_by(name=name).first()
+    with get_db() as session:
+        user = session.query(User).filter_by(name=name).first()
 
     if not user:
         print('There was no user with that name')
@@ -111,7 +89,9 @@ def update_user() -> None:
     
     user.name = input('Enter a new name for the user: ') or user.name
     user.fullname = input('Enter a fullname for the user: ') or user.fullname
-    session.commit()
+
+    with get_db() as session:
+        session.commit()
     print('User has been updated!')
     
 def delete_user() -> None:
@@ -122,8 +102,9 @@ def delete_user() -> None:
         return
     
     if confirm_action(f"are you sure you want to delete :{user.name}?"):
-        session.delete(user)
-        session.commit()
+        with get_db() as session:
+            session.delete(user)
+            session.commit()
         print(f"User has been deleted.")
 
 def delete_address() -> None:
@@ -137,9 +118,10 @@ def delete_address() -> None:
     address = next((t for t in user.addresses if str(t.id) == address_id), None)
 
     if confirm_action(f"are you sure you want to delete :{address.id}?"):
-        session.delete(address)
-        session.commit()
-        print('Task has been deleted.')
+        with get_db() as session:
+            session.delete(address)
+            session.commit()
+            print('Task has been deleted.')
 
 
 def main():
