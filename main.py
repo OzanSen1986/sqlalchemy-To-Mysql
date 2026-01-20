@@ -3,47 +3,83 @@ from contextlib import contextmanager
 from sqlalchemy import insert, Select, cast, func, and_, or_, desc
 from dotenv import load_dotenv
 from typing import Optional
+from datetime import datetime, timezone
 from models import Base, User, Address
-from database import engine, get_db
+from database import engine, session
 
 load_dotenv()
-                       
+
+#Base.metadata.drop_all(engine)   
 Base.metadata.create_all(engine)
 
 #Utility functions
 def get_user_by_name(name:str) -> User:
-    with get_db() as session:
-        query = session.execute(Select(User).where(User.name == name))
+        query = session.execute(Select(User).where(User.first_name == name))
         result = query.scalars().first()
         return result
 
 
 def get_user_id(name: str) -> int:
-    with get_db() as session:
-        query = session.execute(Select(User.id).where(User.name == name))
+        query = session.execute(Select(User.id).where(User.first_name == name))
         result = query.scalars().first()
         return result
 
 def confirm_action(prompt: str) -> bool:
     return input(f"{prompt} (yes/no):").strip().lower() == "yes"
 
-#CRUD functions
+#CRUD operations to perform db tasks:
 def add_user() -> User:
-    name = input("Enter the name of the user: ")
-    fullname = input("Enter the full name of the user: ")
-    if get_user_by_name(name):
-        print(f'User already exists: {name}')
+    first_name = input("Enter the first name of the user: ").strip()
+    last_name = input("Enter the last name of the user: ").strip()
+    gender = input("Enter gender info (Male/Female): ").strip()
+    disability = bool(input("Enter disability info (True/False): ").strip())
+    years_of_experience = int(input("Enter years of experience): ").strip())
+    salary= float(input("Enter salary amount: ").strip())
+    identity_no = int(input("Enter identity number of the user if exists: ").strip())
+    country = input('Enter the country value or accept default - USA: ').strip() or ""
+    state = input('Enter the state value or accept default - Texas: ').strip() or ""
+    postCode = int(input('Enter the PostCode Info or accept default: ').strip()) or 9999
+    joindate = input('Enter date in iso-format: (YYYY-MM-DD): ').strip()
+
+    if get_user_by_name(first_name):
+        print(f'User already exists: {first_name}')
         return
+    
+    if not country:
+        country = "USA"
+
+    if not state:
+        state = "Texas"
+
+    if not postCode:
+        postCode = 9999
+
+    if joindate:
+        joindate = datetime.strptime(joindate,'%Y-%m-%d')
+
     try:
-        with get_db() as session:
-            session.add(User(name=name, fullname=fullname))
+            session.add(
+                User(
+                    first_name=first_name,
+                    last_name=last_name,
+                    gender = gender,
+                    disability= disability,
+                    years_of_experience = years_of_experience,
+                    salary = salary, 
+                    identity_no=identity_no,
+                    country = country,
+                    state = state,
+                    postCode = postCode,
+                    join_date = joindate 
+                    ))
             session.commit()
-            print(f'User: {name} added!')
-    except Exception:
+            print(f'User: {first_name}-{last_name} added on {datetime.now()}!')
+    except Exception as e:
         session.rollback()
-        print('ERROR occured')
+        print(f'ERROR occured: {e}')
 
 def add_adress() -> Address:
+
     name = input('Enter the name of the user to add adress information: ')
     user = get_user_by_name(name)
 
@@ -51,47 +87,74 @@ def add_adress() -> Address:
         print('No user found with that name')
         return
     
-    email= input('Enter email adress: ')
+    email= input('Enter email adress: ').strip()
     UserID= user.id
+    is_secured = bool(input('Enter security info: (True/False)').strip())
+    api_key = input('Enter api_key: ').strip()
+    host_name = input('Enter host_name: ').strip()
+    port = input('Enter port: ').strip()
+    active_user = bool(input('is active user: (True/False): ').strip())
+    acceptance_date = input('Enter acceptance date in iso-format: (YYYY-MM-DD): ').strip()
 
-    with get_db() as session:
-        session.add(Address(email_address=email, user_id=UserID))
+
+
+    if acceptance_date:
+        acceptance_date = datetime.strptime(acceptance_date,'%Y-%m-%d')
+    
+    if not host_name:
+        host_name = "localhost"
+    
+    if not port:
+        port = 3306
+    else:
+        port = int(port)
+
+
+    session.add(
+        Address(
+            email_address=email, 
+            user_id=UserID, 
+            is_secured = is_secured,
+            api_key = api_key,
+            hostname = host_name,
+            port = port,
+            active_user = active_user,
+            acceptance_date = acceptance_date
+            ))
     session.commit()
     print(f'Added to the database: {email}:{UserID}')
 
 def query_users() -> list[User]:
-    with get_db() as session:
-        for user in session.execute(Select(User)).scalars().all():
-            print(f"ID:{user.id}, Name:{user.name}, FullName:{user.fullname}")
+    for user in session.execute(Select(User)).scalars().all():
+        print(f"ID:{user.id}, FirstName:{user.first_name}, LastName:{user.last_name},Identity_No:{user.identity_no}, Country:{user.country}, Disability: {user.disability}")
 
 def query_addresses() -> list[Address]:
-    name = input('Enter the name to search: ')
-    with get_db() as session:
-        user = session.query(User).filter_by(name=name).first()
+    name = input('Enter the name to search: ').strip()
+
+    user = session.execute(Select(User).where(User.first_name == name)).scalars().first()
 
     if not user:
         print('There was no user with that name')
         return
-    
+
     if not user.addresses:
-        print('No adresses')
+        print('No addresses')
         return
 
     for address in user.addresses:
         print(f"ID:{address.id}, Email Adress:{address.email_address}, User ID:{address.user_id}")
 
 def update_user() -> None:
-    name = input('Enter the name of the user you want to update: ')
+    name = input('Enter the name of the user you want to update: ').strip()
     user = get_user_by_name(name)
     if not user:
         print('There is no user with that name.')
         return
     
-    user.name = input('Enter a new name for the user: ') or user.name
-    user.fullname = input('Enter a fullname for the user: ') or user.fullname
+    user.first_name= input('Enter a new name for the user: ') or user.first_name
+    user.last_name = input('Enter a fullname for the user: ') or user.last_name
 
-    with get_db() as session:
-        session.commit()
+    session.commit()
     print('User has been updated!')
     
 def delete_user() -> None:
@@ -101,10 +164,9 @@ def delete_user() -> None:
         print('There is no user with that name.')
         return
     
-    if confirm_action(f"are you sure you want to delete :{user.name}?"):
-        with get_db() as session:
-            session.delete(user)
-            session.commit()
+    if confirm_action(f"are you sure you want to delete :{user.first_name}?"):
+        session.delete(user)
+        session.commit()
         print(f"User has been deleted.")
 
 def delete_address() -> None:
@@ -118,10 +180,9 @@ def delete_address() -> None:
     address = next((t for t in user.addresses if str(t.id) == address_id), None)
 
     if confirm_action(f"are you sure you want to delete :{address.id}?"):
-        with get_db() as session:
-            session.delete(address)
-            session.commit()
-            print('Task has been deleted.')
+        session.delete(address)
+        session.commit()
+        print('Task has been deleted.')
 
 
 def main():

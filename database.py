@@ -16,18 +16,8 @@ SessionLocal = sessionmaker(
     autoflush=False)
 
 
+session= SessionLocal()
 
-@contextmanager
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
 
