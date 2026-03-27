@@ -15,7 +15,6 @@ SessionLocal = sessionmaker(
     autocommit=False, 
     autoflush=False)
 
-
 session= SessionLocal()
 
 

@@ -9,8 +9,8 @@ from database import engine, session
 
 load_dotenv()
 
-#Base.metadata.drop_all(engine)  
-Base.metadata.create_all(engine)
+#Base.metadata.drop_all(engine)
+Base.metadata.create_all(engine, checkfirst=True)
 
 #Utility functions
 def get_user_by_name(name:str) -> User:
@@ -52,7 +52,7 @@ def add_user() -> User:
         state = "Texas"
 
     if not postCode or postCode == "":
-        postCode = 0000
+        postCode = 9999
 
     if joindate:
         joindate = datetime.strptime(joindate,'%Y-%m-%d')
@@ -73,21 +73,21 @@ def add_user() -> User:
                 join_date = joindate 
                 ))
         session.commit()
-        print(f'User: {first_name}-{last_name} added on {datetime.now()}!')
+        print(f'User: {first_name}-{last_name}-{gender}-{disability}-{years_of_experience}-{salary}-{identity_no}-{country}-{state}-{postCode}-{joindate} added on {datetime.now()}!')
     except Exception as e:
         session.rollback()
         print(f'ERROR occured: {e}')
 
-def add_adress() -> Address:
+def add_address() -> Address:
 
-    name = input('Enter the name of the user to add adress information: ')
+    name = input('Enter the name of the user to add address information: ')
     user = get_user_by_name(name)
 
     if not user:
         print('No user found with that name')
         return
-    
-    email= input('Enter email adress: ').strip()
+
+    email= input('Enter email address: ').strip()
     UserID= user.id
     is_secured = bool(input('Enter security info: (True/False): ').strip())
     api_key = input('Enter api_key: ').strip()
@@ -114,13 +114,13 @@ def add_adress() -> Address:
     session.add(
         Address(
             email_address=email,
-            user_id=UserID, 
-            is_secured = is_secured,
-            api_key = api_key,
-            hostname = host_name,
-            port = port,
-            active_user = active_user,
-            acceptance_date = acceptance_date
+            user_id=UserID,
+            is_secured=is_secured,
+            api_key=api_key,
+            hostname=host_name,
+            port=port,
+            active_user=active_user,
+            acceptance_date=acceptance_date
             ))
     session.commit()
     print(f'Added to the database: {email}:{UserID} on {datetime.now()}!')
@@ -157,11 +157,14 @@ def update_user() -> None:
     name = input('Enter the name of the user you want to update: ').strip()
     user = get_user_by_name(name)
     if not user:
-        print('There is no user with that name.')
+        print('There is no user having that name.')
         return
     
     user.first_name= input('Enter a first_name for the user: ') or user.first_name
     user.last_name = input('Enter a last_name for the user: ') or user.last_name
+    user.country = input('Enter a country for the user: ') or user.country
+    user.state = input('Enter a state for the user: ') or user.state
+ 
 
     session.commit()
     print('User has been updated!')
@@ -179,7 +182,7 @@ def delete_user() -> None:
         print(f"User has been deleted.")
 
 def delete_address() -> None:
-    name= input('Enter the name of the user related to the addresses: ')
+    name= input('Enter the name of the user related to the address: ')
     user = get_user_by_name(name)
     
     for address in user.addresses:
@@ -191,13 +194,13 @@ def delete_address() -> None:
     if confirm_action(f"are you sure you want to delete :{address.id}?"):
         session.delete(address)
         session.commit()
-        print('Task has been deleted.')
+        print('Address has been deleted.')
 
 
 def main():
         actions = {
             "1": add_user,
-            "2": add_adress,
+            "2": add_address,
             "3": query_users,
             "4": query_addresses_by_name,
             "5": query_addresses_all,
